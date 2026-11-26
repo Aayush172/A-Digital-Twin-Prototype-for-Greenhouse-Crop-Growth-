@@ -1,4 +1,6 @@
-# Using Real Mendeley Tomato Microclimate Dataset
+# Legacy: Mendeley Tomato Dataset
+
+This page documents the optional Mendeley loader only. The active dashboard and `main.py --use-real-data` path use the Zenodo 2023-2025 tomato dataset; see [ZENODO_DATA_USAGE.md](ZENODO_DATA_USAGE.md).
 
 Your greenhouse digital twin project now supports loading **real microclimate data** from the Mendeley tomato dataset instead of using only generated telemetry.
 
@@ -30,20 +32,9 @@ Your greenhouse digital twin project now supports loading **real microclimate da
 
 ## How to Use Real Data
 
-### Option 1: Command Line (Recommended)
+### Legacy Loader API
 
-Run the pipeline with real data:
-
-```bash
-# Load real data with full pipeline
-python main.py --use-real-data
-
-# Load real data and sample 1000 records (for quick testing)
-python main.py --use-real-data --sample 1000
-
-# Combine with other parameters
-python main.py --use-real-data --epochs 50 --seed 123
-```
+The `--use-real-data` CLI flag now selects the Zenodo dataset, not Mendeley. Use the direct Mendeley APIs below only when working specifically with this legacy source. For the active CLI and dashboard data path, see [ZENODO_DATA_USAGE.md](ZENODO_DATA_USAGE.md).
 
 ### Option 2: Python Script
 

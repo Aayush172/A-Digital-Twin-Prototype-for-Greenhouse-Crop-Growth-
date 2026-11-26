@@ -25,27 +25,43 @@ class DataPreprocessor:
         self.target_scaler = MinMaxScaler(feature_range=(0, 1))
         self.is_fitted = False
 
-    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Preprocesses dataframe (sorting, cleaning, scaling)."""
+    def _prepare(self, df: pd.DataFrame) -> pd.DataFrame:
         df_clean = df.copy()
-        
-        # Sort chronologically if timestamp column exists
         if "timestamp" in df_clean.columns:
-            df_clean["timestamp"] = pd.to_datetime(df_clean["timestamp"])
-            df_clean = df_clean.sort_values("timestamp").reset_index(drop=True)
+            df_clean["timestamp"] = pd.to_datetime(df_clean["timestamp"], errors="raise")
+            if df_clean["timestamp"].isna().any():
+                raise ValueError("Missing timestamps are not supported")
+            df_clean = df_clean.sort_values("timestamp", kind="stable").reset_index(drop=True)
 
-        # Impute missing values (forward fill + backward fill)
-        df_clean[self.feature_cols] = df_clean[self.feature_cols].ffill().bfill()
+        columns = list(dict.fromkeys([*self.feature_cols, self.target_col]))
+        df_clean[columns] = df_clean[columns].apply(pd.to_numeric, errors="raise")
+        if not np.isfinite(df_clean[columns].to_numpy(dtype=float)).all():
+            raise ValueError("Missing or non-finite features and targets are not supported")
+        return df_clean
 
-        # Fit scalers
-        scaled_features = self.feature_scaler.fit_transform(df_clean[self.feature_cols])
-        scaled_target = self.target_scaler.fit_transform(df_clean[[self.target_col]])
-
-        df_scaled = pd.DataFrame(scaled_features, columns=self.feature_cols)
-        df_scaled[f"{self.target_col}_scaled"] = scaled_target
+    def fit(self, df: pd.DataFrame) -> "DataPreprocessor":
+        """Fit scalers using training observations only."""
+        df_clean = self._prepare(df)
+        if df_clean.empty:
+            raise ValueError("Cannot fit preprocessing on an empty training set")
+        self.feature_scaler.fit(df_clean[self.feature_cols])
+        self.target_scaler.fit(df_clean[[self.target_col]])
         self.is_fitted = True
+        return self
 
+    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Apply previously fitted scalers without learning from held-out data."""
+        if not self.is_fitted:
+            raise ValueError("Fit preprocessing on training data before transforming")
+        df_scaled = self._prepare(df)
+        scaled_target = self.target_scaler.transform(df_scaled[[self.target_col]])
+        df_scaled[self.feature_cols] = self.feature_scaler.transform(df_scaled[self.feature_cols])
+        df_scaled[f"{self.target_col}_scaled"] = scaled_target
         return df_scaled
+
+    def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Fit and transform training observations."""
+        return self.fit(df).transform(df)
 
     def create_sequences(self, df_scaled: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
         """

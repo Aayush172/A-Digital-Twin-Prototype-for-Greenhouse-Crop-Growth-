@@ -15,6 +15,7 @@ from plant.plant import PlantGrowthModel
 from utils.logger import get_logger
 from utils.mendeley_loader import MendeleyTomatoDataset
 from utils.kaggle_loader import KaggleGreenhouseDataset
+from utils.zenodo_tomato_loader import ZenodoTomatoDataset
 
 logger = get_logger("SensorSimulator")
 
@@ -159,5 +160,19 @@ class SensorSimulator:
             return None
 
         logger.info(f"Loaded {len(df)} records from Kaggle AGC dataset")
+        return df
+
+    @staticmethod
+    def load_from_zenodo_tomato(data_dir: Optional[Path] = None,
+                                sample: Optional[int] = None) -> Optional[pd.DataFrame]:
+        """Load measured 2023-2025 growth joined to prior-week sensor summaries."""
+        logger.info("Loading joined 2023-2025 tomato data from Zenodo...")
+        loader = ZenodoTomatoDataset(data_dir=data_dir)
+        df = loader.load_dataset(sample=sample)
+        if df is None:
+            logger.error("Failed to load observed Zenodo tomato data")
+            return None
+
+        logger.info(f"Loaded {len(df)} joined Zenodo growth records")
         return df
 

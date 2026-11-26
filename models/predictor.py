@@ -31,21 +31,21 @@ class GrowthPredictor:
         if len(recent_history_df) < self.preprocessor.sequence_length:
             raise ValueError(f"History window must contain at least {self.preprocessor.sequence_length} timesteps.")
 
-        window_df = recent_history_df.tail(self.preprocessor.sequence_length)
-        df_scaled = self.preprocessor.fit_transform(window_df)
+        if "plant_id" in recent_history_df.columns and recent_history_df["plant_id"].nunique(dropna=False) != 1:
+            raise ValueError("History must contain observations for one plant-season")
+        window_df = recent_history_df.copy()
+        if "timestamp" in window_df.columns:
+            window_df["timestamp"] = pd.to_datetime(window_df["timestamp"], errors="raise")
+            window_df = window_df.sort_values("timestamp", kind="stable")
+        window_df = window_df.tail(self.preprocessor.sequence_length)
+        df_scaled = self.preprocessor.transform(window_df)
+        feat_matrix = df_scaled[self.preprocessor.feature_cols].to_numpy()
 
         if model_type.lower() == "lstm":
-            X_seq, _ = self.preprocessor.create_sequences(df_scaled)
-            if len(X_seq) == 0:
-                # Fallback to last sequence shape
-                feat_matrix = df_scaled[self.preprocessor.feature_cols].values
-                X_seq = np.expand_dims(feat_matrix, axis=0)
+            X_seq = np.expand_dims(feat_matrix, axis=0)
             pred_scaled = self.lstm_model.predict(X_seq)[-1]
         elif model_type.lower() in ["lr", "linear_regression"]:
-            X_tab, _ = self.preprocessor.create_tabular_lagged_features(df_scaled)
-            if len(X_tab) == 0:
-                feat_matrix = df_scaled[self.preprocessor.feature_cols].values
-                X_tab = feat_matrix.flatten().reshape(1, -1)
+            X_tab = feat_matrix.flatten().reshape(1, -1)
             pred_scaled = self.lr_model.predict(X_tab)[-1]
         else:
             raise ValueError(f"Unknown model_type: {model_type}")

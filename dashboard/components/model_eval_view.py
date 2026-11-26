@@ -11,6 +11,21 @@ def render_model_eval_view(results_dir: Path, figures_dir: Path) -> None:
     """Renders machine learning performance metrics and comparative evaluation plots."""
     st.subheader("📈 Machine Learning Model Evaluation & Research Results")
 
+    runs = sorted(
+        (path for path in results_dir.iterdir()
+         if path.is_dir() and (path / "experiment_metadata.json").exists()
+         and (path / "metrics_summary.csv").exists()),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    ) if results_dir.exists() else []
+    if runs:
+        selected_run = st.selectbox("Evaluation run", runs, format_func=lambda path: path.name)
+        results_dir = selected_run
+        figures_dir = selected_run / "figures"
+        st.caption("Results belong to the selected recorded experiment, not necessarily the currently selected plant.")
+    else:
+        st.warning("These legacy results do not have experiment metadata and may not correspond to the current dataset or model.")
+
     summary_csv = results_dir / "metrics_summary.csv"
     if summary_csv.exists():
         df_comp = pd.read_csv(summary_csv)
@@ -29,7 +44,7 @@ def render_model_eval_view(results_dir: Path, figures_dir: Path) -> None:
     col1, col2 = st.columns(2)
     with col1:
         if fig_act_vs_pred.exists():
-            st.image(str(fig_act_vs_pred), caption="Actual vs Predicted Growth Trajectory (LR vs LSTM)", width='stretch')
+            st.image(str(fig_act_vs_pred), caption="Observed vs predicted height", width='stretch')
     with col2:
         if fig_residuals.exists():
             st.image(str(fig_residuals), caption="Residual Distributions & Error Scatter", width='stretch')

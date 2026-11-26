@@ -12,7 +12,6 @@ if str(BASE_DIR) not in sys.path:
 
 import streamlit as st
 import pandas as pd
-import numpy as np
 
 from config.settings import paths, sim_config
 from digital_twin.sensor_simulator import SensorSimulator
@@ -62,80 +61,48 @@ st.markdown('<div class="sub-header">Crop Growth Prediction using Sensor Data & 
 # -------------------------------------------------------------
 st.sidebar.title("🎛️ Dataset Controls")
 
-real_data_sample = st.sidebar.number_input(
-    "Sample size for Mendeley data",
-    min_value=0,
-    value=0,
-    step=100,
-    help="Set to 0 to use the full local Mendeley dataset; use a sample for faster loading and rendering."
-)
-
 model_choice = st.sidebar.selectbox(
     "Select Prediction Model",
     ["Stacked LSTM Network", "Linear Regression (Baseline)"]
 )
 
-# Cached Real Dataset Loading
-@st.cache_data
-def get_real_sensor_data(sample_size: int):
+# The loader caches its processed CSV on disk; avoid retaining stale schemas in Streamlit memory.
+def get_real_sensor_data():
     simulator = SensorSimulator()
-    source = "Mendeley tomato greenhouse dataset"
-    df = simulator.load_from_mendeley(
-        data_dir=paths.raw_data_dir,
-        download=False,
-        extract=False,
-        sample=None,
-    )
+    return simulator.load_from_zenodo_tomato(data_dir=paths.raw_data_dir)
 
-    if df is None:
-        st.warning("Mendeley data is unavailable. Loading the last generated dataset instead.")
-        source = "Last generated dataset (Mendeley unavailable)"
-        if paths.dataset_csv.exists():
-            df = simulator.load_from_csv(paths.dataset_csv)
+df_dataset = get_real_sensor_data()
 
-    if df is not None:
-        df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
-        df = df.dropna(subset=["timestamp"]).sort_values("timestamp").reset_index(drop=True)
-
-        for column, default in (("co2", 400.0), ("light_intensity", 300.0)):
-            if column not in df.columns:
-                df[column] = default
-            df[column] = pd.to_numeric(df[column], errors="coerce")
-            df[column] = df[column].replace([np.inf, -np.inf], np.nan)
-            if df[column].notna().any():
-                df[column] = df[column].interpolate().ffill().bfill()
-            else:
-                df[column] = default
-
-        if sample_size > 0 and len(df) > sample_size:
-            sample_indices = np.linspace(0, len(df) - 1, sample_size, dtype=int)
-            df = df.iloc[sample_indices].reset_index(drop=True)
-
-        df["step"] = df.index
-
-    return df, source
-
-df_dataset, data_source = get_real_sensor_data(real_data_sample)
-
-if df_dataset is None:
+if df_dataset is None or df_dataset.empty:
     st.error(
-        "Unable to load any greenhouse dataset. Please ensure the local dataset exists at data/greenhouse_dataset.csv."
+        "Unable to load observed Zenodo tomato data. Check your internet connection and the Zenodo record."
     )
     st.stop()
 
-st.caption(f"Data source: {data_source}")
+plant_ids = sorted(df_dataset["plant_id"].unique())
+selected_plant = st.sidebar.selectbox("Plant ID", plant_ids)
+df_plant = (
+    df_dataset[df_dataset["plant_id"] == selected_plant]
+    .sort_values("timestamp")
+    .reset_index(drop=True)
+)
+st.caption(
+    "Data source: Zenodo 2023-2025 measured tomato growth with preceding seven-day "
+    "sensor averages; unsupported sensor groups are excluded "
+    f"({len(df_dataset)} matched records; {len(plant_ids)} plant-season IDs)."
+)
 
 # Timeline Step Slider
-max_step = len(df_dataset) - 1
+max_step = len(df_plant) - 1
 selected_step = st.sidebar.slider(
-    "Timeline Slider (Data Record)",
+    "Observed Growth Date",
     min_value=0,
     max_value=max_step,
     value=max_step
 )
 
 # Construct Instantaneous State
-current_row = df_dataset.iloc[selected_step]
+current_row = df_plant.iloc[selected_step]
 current_state = DigitalTwinState(
     timestamp=str(current_row['timestamp']),
     temperature=float(current_row['temperature']),
@@ -144,6 +111,14 @@ current_state = DigitalTwinState(
     light_intensity=float(current_row['light_intensity']),
     plant_height=float(current_row['plant_height']),
     step=int(current_row['step'])
+)
+
+measurement_date = pd.Timestamp(current_row["timestamp"])
+sensor_window_start = pd.Timestamp(current_row["sensor_window_start"])
+sensor_window_end = measurement_date - pd.Timedelta(days=1)
+st.caption(
+    f"Plant-season {selected_plant} | Growth measured {measurement_date:%Y-%m-%d} | "
+    f"Sensor window {sensor_window_start:%Y-%m-%d} to {sensor_window_end:%Y-%m-%d}"
 )
 
 # -------------------------------------------------------------
@@ -164,7 +139,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
 ])
 
 with tab1:
-    df_history_sub = df_dataset.iloc[:selected_step + 1]
+    df_history_sub = df_plant.iloc[:selected_step + 1]
     render_twin_telemetry_view(df_history_sub)
 
 with tab2:

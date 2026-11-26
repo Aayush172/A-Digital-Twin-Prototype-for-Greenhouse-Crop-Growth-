@@ -16,9 +16,23 @@ greenhouse-digital-twin/
 └── main.py             # CLI runner script
 ```
 
+For a guided explanation of the files and the order in which beginners should read them, see [Beginner Code Tour](beginner_code_tour.md).
+
+## Data Flow In One Minute
+
+`main.py` is the command-line starting point. It loads or generates a DataFrame, turns each row into a `DigitalTwinState`, persists the states through `GreenhouseDigitalTwin`, and sends the DataFrame to `Evaluator`.
+
+`Evaluator` uses `DataPreprocessor` to create sliding windows. The same windows become 3-D sequences for the LSTM and flattened 2-D rows for the Linear Regression baseline. Metrics and plots are saved under `results/`.
+
+`dashboard/app.py` is a separate Streamlit starting point. It loads saved or local sensor data, selects one row with a timeline slider, and passes that state to the dashboard components. It is primarily a viewer; run `main.py` first when you need fresh model results.
+
 ---
 
 ## Modifying Modules
+
+### Beginner Rule Of Thumb
+
+Start with the module that owns the behavior you want to change, then update its nearest test. For example, use `models/preprocess.py` and `tests/test_preprocess.py` for window shapes, or `dashboard/components/twin_view.py` for a telemetry chart.
 
 ### Adding New Environmental Sensors
 1. Edit `digital_twin/state.py` to add new fields to `DigitalTwinState`.

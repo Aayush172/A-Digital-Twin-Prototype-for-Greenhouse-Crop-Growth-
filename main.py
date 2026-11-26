@@ -24,7 +24,7 @@ from utils.logger import get_logger
 
 logger = get_logger("Main")
 
-def run_pipeline(days: int = 60, seed: int = 42, epochs: int = 35, use_real_data: bool = False, sample_size: int = None, train_rl: bool = False, rl_timesteps: int = 50000):
+def run_pipeline(days: int = 60, seed: int = 42, epochs: int = 35, use_real_data: bool = False, sample_size: int = None, train_rl: bool = False, rl_timesteps: int = 50000, sequence_length: int = None):
     """
     Executes full Digital Twin data generation, model training, evaluation, and RL optimization pipeline.
     
@@ -32,7 +32,7 @@ def run_pipeline(days: int = 60, seed: int = 42, epochs: int = 35, use_real_data
         days: Number of simulation days (for generated telemetry only)
         seed: Random seed for reproducibility
         epochs: Number of training epochs for LSTM
-        use_real_data: If True, load real Mendeley tomato dataset instead of generated telemetry
+        use_real_data: If True, load observed 2023-2025 Zenodo tomato data instead of generated telemetry
         sample_size: Optional sample size for real dataset (useful for quick testing)
         train_rl: If True, train RL agent for environmental optimization
         rl_timesteps: Number of training timesteps for RL agent
@@ -43,16 +43,14 @@ def run_pipeline(days: int = 60, seed: int = 42, epochs: int = 35, use_real_data
     simulator = SensorSimulator(seed=seed)
     
     if use_real_data:
-        logger.info("Loading real data from Mendeley tomato microclimate dataset...")
-        df_dataset = simulator.load_from_mendeley(
+        logger.info("Loading joined 2023-2025 tomato data from Zenodo...")
+        df_dataset = simulator.load_from_zenodo_tomato(
             data_dir=paths.raw_data_dir,
-            download=True,
-            extract=True,
             sample=sample_size
         )
         if df_dataset is None:
             raise RuntimeError(
-                "Mendeley data could not be loaded; refusing to substitute synthetic data "
+                "Zenodo tomato data could not be loaded; refusing to substitute generated data "
                 "for a requested real-data run."
             )
     else:
@@ -82,7 +80,8 @@ def run_pipeline(days: int = 60, seed: int = 42, epochs: int = 35, use_real_data
 
     # 3. Model Training & Comparative Evaluation
     evaluator = Evaluator(results_dir=paths.results_dir, models_dir=paths.models_dir, figures_dir=paths.figures_dir)
-    results = evaluator.run_experiments(df_dataset, sequence_length=model_config.sequence_length, epochs=epochs)
+    selected_sequence_length = sequence_length if sequence_length is not None else (3 if use_real_data else model_config.sequence_length)
+    results = evaluator.run_experiments(df_dataset, sequence_length=selected_sequence_length, epochs=epochs)
 
     logger.info("=== Summary Comparative Performance Metrics ===")
     logger.info(f"\n{results['comparison_table'].to_string(index=False)}")
@@ -128,7 +127,8 @@ if __name__ == "__main__":
     parser.add_argument("--days", type=int, default=60, help="Simulation duration in days (30, 60, 90, 120) - only for generated telemetry")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     parser.add_argument("--epochs", type=int, default=35, help="Number of training epochs for LSTM")
-    parser.add_argument("--use-real-data", action="store_true", help="Load real tomato microclimate data from Mendeley instead of generated telemetry")
+    parser.add_argument("--sequence-length", type=int, default=None, help="History length (default: 3 for Zenodo data, otherwise the configured length)")
+    parser.add_argument("--use-real-data", action="store_true", help="Load observed 2023-2025 tomato data with prior-week sensor summaries instead of generated telemetry")
     parser.add_argument("--sample", type=int, default=None, help="Sample size for real dataset (useful for quick testing)")
     parser.add_argument("--train-rl", action="store_true", help="Train RL agent for environmental optimization")
     parser.add_argument("--rl-timesteps", type=int, default=50000, help="Number of training timesteps for RL agent")
@@ -141,5 +141,6 @@ if __name__ == "__main__":
         use_real_data=args.use_real_data, 
         sample_size=args.sample,
         train_rl=args.train_rl,
-        rl_timesteps=args.rl_timesteps
+        rl_timesteps=args.rl_timesteps,
+        sequence_length=args.sequence_length
     )

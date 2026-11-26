@@ -47,7 +47,7 @@ greenhouse-digital-twin/
 ├── models/                     # Machine learning models & preprocessor
 │   ├── preprocess.py           # Time-series sliding window preprocessor
 │   ├── linear_regression_model.py # Baseline Linear Regression model wrapper
-│   ├── lstm_model.py           # Custom NumPy recurrent sequence model wrapper
+│   ├── lstm_model.py           # Public stacked PyTorch LSTM model interface
 │   ├── trainer.py              # Model fitting orchestrator
 │   └── predictor.py            # Real-time single-step and horizon predictor
 │
@@ -70,6 +70,12 @@ greenhouse-digital-twin/
 ---
 
 ## 🚀 Quick Start Guide
+
+### Beginner Code Tour
+
+If you are new to the project, read [Beginner Code Tour](docs/beginner_code_tour.md) first. It explains the data flow, the important Python files, the dashboard tabs, and where to start when making a change.
+
+For a file-by-file reference of every Python page, function, class, and test, see the [Python Cheat Sheet](docs/python_cheat_sheet.md).
 
 ### 1. Installation
 ```bash
@@ -94,19 +100,13 @@ Execute the end-to-end simulation, model training, and comparative evaluation:
 python main.py --days 60 --seed 42 --epochs 35
 ```
 
-**Using the Mendeley Tomato Microclimate Dataset for the reported experiments**:
+**Using observed Zenodo tomato growth and greenhouse sensor data**:
 ```bash
-# Load the local processed Mendeley dataset
-python main.py --use-real-data --epochs 50
-
-# Quick test with sampled data (1000 records)
-python main.py --use-real-data --sample 1000
-
-# Full pipeline with real data + custom parameters
-python main.py --use-real-data --seed 123 --epochs 40
+# Retrain and evaluate in a new, separate results directory
+python -m evaluation.run_zenodo_experiment --output-dir results/my_zenodo_run --sequence-length 3 --epochs 35 --seed 42
 ```
 
-For detailed instructions on using real data, see [REAL_DATA_USAGE.md](docs/REAL_DATA_USAGE.md).
+The loader reads selected CSV/XLSX members from the [Zenodo dataset](https://doi.org/10.5281/zenodo.17217565) using HTTP byte ranges; it does not download the full 28.3 GB archive. See [ZENODO_DATA_USAGE.md](docs/ZENODO_DATA_USAGE.md) for included records, join rules, and exclusions.
 
 ### 3. Launch Interactive Streamlit Dashboard
 ```bash

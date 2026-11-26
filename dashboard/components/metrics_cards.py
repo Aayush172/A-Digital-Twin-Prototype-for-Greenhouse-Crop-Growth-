@@ -29,8 +29,8 @@ def render_metrics_cards(state: DigitalTwinState) -> None:
         )
     with col4:
         st.metric(
-            label="☀️ PAR Light",
-            value=f"{state.light_intensity:.0f} μmol/m²/s"
+            label="☀️ Light Intensity",
+            value=f"{state.light_intensity:.2f}"
         )
     with col5:
         st.metric(
